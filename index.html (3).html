@@ -1,0 +1,2391 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Stickman Parkour Islands — 10 Islands x 40 Levels (400 Levels)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800;900&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #060a13;
+            color: #f8fafc;
+            touch-action: none;
+        }
+
+        #app-root {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #canvas-container {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        .glass {
+            background: rgba(9, 15, 29, 0.82);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            box-shadow: 0 18px 45px rgba(0, 0, 0, 0.58);
+        }
+
+        .touch-pad-btn {
+            touch-action: none;
+            transition: transform 0.07s ease, background-color 0.07s ease, border-color 0.07s ease;
+        }
+
+        .touch-pad-btn:active, .touch-pad-btn.pressed {
+            transform: scale(0.91);
+            background: rgba(56, 189, 248, 0.42);
+            border-color: rgba(125, 211, 252, 0.9);
+        }
+
+        @keyframes pulseScale {
+            0% { transform: scale(0.62); opacity: 0; }
+            45% { transform: scale(1.12); opacity: 1; }
+            100% { transform: scale(1.0); opacity: 1; }
+        }
+
+        .countdown-pop {
+            animation: pulseScale 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.24);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body>
+<div id="app-root">
+    <!-- 3D Viewport -->
+    <div id="canvas-container"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+        <div id="toast-msg" class="glass px-4 py-2 rounded-full text-xs sm:text-sm font-bold text-sky-300 border-sky-400/40 whitespace-nowrap"></div>
+    </div>
+
+    <!-- Top-Right Utility Controls (Hand Flip + Mute) -->
+    <div class="fixed top-3 right-3 sm:top-4 sm:right-4 z-40 flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-hand-flip" title="Переключить раскладку кнопок (Левша / Правша)" class="glass px-2.5 py-2.5 sm:px-3 sm:py-2.5 rounded-2xl text-[11px] sm:text-xs font-extrabold text-slate-200 hover:bg-white/15 active:scale-95 transition flex items-center gap-1">
+            <span>⇄</span>
+            <span id="label-hand-mode" class="hidden md:inline">Правша</span>
+        </button>
+        <button id="btn-mute" aria-label="Звук" class="glass p-2.5 sm:p-3 rounded-2xl hover:bg-white/15 active:scale-95 transition">
+            <svg id="svg-sound-on" class="w-5 h-5 sm:w-6 sm:h-6 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
+            </svg>
+            <svg id="svg-sound-off" class="w-5 h-5 sm:w-6 sm:h-6 text-rose-400 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+            </svg>
+        </button>
+    </div>
+
+    <!-- ==================== MAIN MENU ==================== -->
+    <div id="screen-menu" class="absolute inset-0 z-30 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65">
+        <div class="glass w-full max-w-6xl max-h-[96vh] rounded-3xl p-3.5 sm:p-5 flex flex-col overflow-hidden">
+            <!-- Header -->
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-2.5 border-b border-white/10 pr-20 sm:pr-28">
+                <div>
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span class="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider rounded-md bg-sky-500/20 text-sky-300 border border-sky-400/30">10 Островов × 40 Уровней</span>
+                        <span id="menu-stars-total" class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/30">★ 0 / 1200</span>
+                        <span id="menu-levels-completed" class="px-2 py-0.5 text-[10px] font-bold rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Пройдено: 0 / 400</span>
+                    </div>
+                    <h1 class="text-lg sm:text-2xl md:text-3xl font-black tracking-tight mt-1 bg-gradient-to-r from-white via-sky-200 to-cyan-400 bg-clip-text text-transparent">
+                        3D STICKMAN PARKOUR ISLANDS
+                    </h1>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button id="btn-reset-save" class="px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 active:scale-95 transition">
+                        Сброс прогресса
+                    </button>
+                </div>
+            </div>
+
+            <!-- 10 Islands Horizontal / Grid Selector -->
+            <div class="mt-2.5">
+                <div class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    <span>3D-острова (следующий открывается после 40-го уровня предыдущего)</span>
+                    <span id="island-progress-pill" class="text-sky-300">Остров 1 / 10</span>
+                </div>
+                <div id="islands-list" class="flex lg:grid lg:grid-cols-5 gap-2 overflow-x-auto pb-1.5"></div>
+            </div>
+
+            <!-- Active Island Header & 40 Levels Grid -->
+            <div class="mt-2 flex-1 flex flex-col min-h-0">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <div class="min-w-0 flex-1">
+                        <span id="island-title" class="text-sm sm:text-base font-black text-white">Остров 1</span>
+                        <span id="island-subtitle" class="hidden xl:inline text-xs text-slate-400 ml-2"></span>
+                    </div>
+                    <div class="flex items-center gap-2.5 text-[10px] sm:text-xs font-semibold text-slate-400 shrink-0">
+                        <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></i>1-10</span>
+                        <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-sky-400 inline-block"></i>11-20</span>
+                        <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-amber-400 inline-block"></i>21-39</span>
+                        <span class="flex items-center gap-1"><i class="w-2 h-2 rounded-full bg-rose-500 inline-block"></i>20 &amp; 40 Босс</span>
+                    </div>
+                </div>
+
+                <div id="levels-list" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-8 gap-1.5 sm:gap-2 overflow-y-auto p-1 flex-1"></div>
+            </div>
+
+            <!-- Controls Footer -->
+            <div class="mt-2 pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span><kbd class="px-1.5 py-0.5 bg-white/10 rounded font-bold">A/D</kbd> или <kbd class="px-1.5 py-0.5 bg-white/10 rounded font-bold">←/→</kbd> Полоса</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-white/10 rounded font-bold">W / Space / ↑</kbd> Прыжок</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-white/10 rounded font-bold">S / Shift / Ctrl / ↓</kbd> Подкат / Спуск</span>
+                    <span><kbd class="px-1.5 py-0.5 bg-white/10 rounded font-bold">R</kbd> Рестарт</span>
+                </div>
+                <span class="text-sky-300 font-semibold">Мобильные: свайпы или кнопки снизу</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== IN-GAME HUD ==================== -->
+    <div id="screen-hud" class="hidden absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
+        <!-- Top Bar -->
+        <div class="flex items-start justify-between gap-2 pr-20 sm:pr-28">
+            <!-- Left Controls & Level Info -->
+            <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+                <button id="btn-pause" title="Пауза (Esc)" class="glass px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-bold hover:bg-white/15 active:scale-95 transition">
+                    ❚❚
+                </button>
+                <button id="btn-restart-hud" title="Рестарт (R)" class="glass px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-xs sm:text-sm font-bold hover:bg-white/15 active:scale-95 transition">
+                    ↻
+                </button>
+                <div class="glass px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl max-w-[160px] sm:max-w-xs">
+                    <div id="hud-island" class="text-[10px] font-bold uppercase tracking-wider text-sky-400 leading-tight truncate">Остров 1</div>
+                    <div id="hud-level" class="text-xs sm:text-sm font-black leading-tight truncate">Ур. 1 • Спринт</div>
+                </div>
+            </div>
+
+            <!-- Center Distance & Timer Progress -->
+            <div class="hidden sm:flex flex-col items-center flex-1 max-w-md mx-2">
+                <div class="w-full glass p-1.5 rounded-full">
+                    <div class="w-full h-2.5 bg-slate-950/85 rounded-full overflow-hidden">
+                        <div id="hud-bar" class="h-full bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400 rounded-full transition-all duration-75" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div id="hud-pct-text" class="text-[11px] font-bold text-slate-200 mt-1 drop-shadow">0 / 220 м • 0.0с</div>
+            </div>
+
+            <!-- Right Crystals & Time -->
+            <div class="glass px-2.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl flex items-center gap-2.5 shrink-0">
+                <div class="flex items-center gap-1">
+                    <span class="text-cyan-300 text-sm sm:text-base">◆</span>
+                    <div>
+                        <div class="text-[9px] font-bold uppercase text-slate-400 leading-tight">Крист.</div>
+                        <div id="hud-crystals" class="text-xs sm:text-sm font-black text-white leading-tight">0/0</div>
+                    </div>
+                </div>
+                <div class="sm:hidden border-l border-white/10 pl-2">
+                    <div class="text-[9px] font-bold uppercase text-slate-400 leading-tight">Время</div>
+                    <div id="hud-time-mobile" class="text-xs font-black text-amber-300 leading-tight">0.0с</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Compact Progress Bar -->
+        <div class="sm:hidden w-full max-w-xs mx-auto -mt-1 text-center">
+            <div class="w-full h-2 bg-slate-950/75 rounded-full overflow-hidden border border-white/15">
+                <div id="hud-bar-mobile" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400" style="width: 0%"></div>
+            </div>
+            <div id="hud-pct-mobile" class="text-[10px] font-bold text-slate-200 mt-0.5 drop-shadow">0 / 220 м</div>
+        </div>
+
+        <!-- Center Countdown Banner (3 - 2 - 1 - ВПЕРЁД!) -->
+        <div id="countdown-banner" class="hidden self-center my-auto text-center pointer-events-none">
+            <div id="countdown-number" class="text-6xl sm:text-8xl font-black tracking-tight text-white drop-shadow-[0_6px_25px_rgba(56,189,248,0.85)]">
+                3
+            </div>
+            <div id="countdown-sub" class="mt-2 inline-block glass px-4 py-1.5 rounded-full text-xs sm:text-sm font-extrabold text-sky-300 uppercase tracking-wider">
+                Приготовься!
+            </div>
+        </div>
+
+        <!-- Bottom Touch Controls (Left/Right Handed Switchable) -->
+        <div id="touch-controls" class="flex lg:hidden items-end justify-between w-full pb-1 sm:pb-3 pointer-events-auto">
+            <div id="touch-group-lane" class="flex gap-2.5 sm:gap-3.5 order-1">
+                <button id="btn-touch-left" aria-label="Влево" class="touch-pad-btn glass w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-black text-white border-white/20">
+                    ◀
+                </button>
+                <button id="btn-touch-right" aria-label="Вправо" class="touch-pad-btn glass w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl font-black text-white border-white/20">
+                    ▶
+                </button>
+            </div>
+
+            <div id="touch-group-action" class="flex gap-2.5 sm:gap-3.5 order-2">
+                <button id="btn-touch-slide" aria-label="Подкат" class="touch-pad-btn glass w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex flex-col items-center justify-center text-amber-300 border-amber-400/30">
+                    <span class="text-xl sm:text-2xl font-black leading-none">▼</span>
+                    <span class="text-[9px] sm:text-[10px] font-extrabold uppercase mt-1">Подкат</span>
+                </button>
+                <button id="btn-touch-jump" aria-label="Прыжок" class="touch-pad-btn glass w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex flex-col items-center justify-center text-emerald-300 border-emerald-400/30">
+                    <span class="text-xl sm:text-2xl font-black leading-none">▲</span>
+                    <span class="text-[9px] sm:text-[10px] font-extrabold uppercase mt-1">Прыжок</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== PAUSE OVERLAY ==================== -->
+    <div id="screen-pause" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass w-full max-w-sm rounded-3xl p-6 text-center">
+            <h2 class="text-2xl font-black mb-1">ПАУЗА</h2>
+            <p id="pause-info" class="text-xs text-slate-400 mb-6">Остров 1 • Уровень 1</p>
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-resume" class="w-full py-3.5 rounded-2xl font-black text-sm bg-gradient-to-r from-sky-400 to-emerald-400 text-slate-950 active:scale-95 transition">
+                    Продолжить
+                </button>
+                <button id="btn-pause-restart" class="w-full py-3 rounded-2xl font-bold text-sm bg-white/10 hover:bg-white/15 active:scale-95 transition">
+                    Начать уровень заново (R)
+                </button>
+                <button id="btn-pause-menu" class="w-full py-3 rounded-2xl font-bold text-sm bg-white/5 hover:bg-white/10 text-slate-300 active:scale-95 transition">
+                    Выйти в меню
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== RESULT MODAL (WIN / FAIL) ==================== -->
+    <div id="screen-result" class="hidden absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+        <div class="glass w-full max-w-md rounded-3xl p-6 sm:p-7 text-center">
+            <div id="res-badge" class="inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider mb-2">
+                Результат
+            </div>
+            <h2 id="res-title" class="text-3xl sm:text-4xl font-black mb-1.5">ФИНИШ!</h2>
+            <p id="res-desc" class="text-xs sm:text-sm text-slate-300 mb-4">Отличный паркур!</p>
+
+            <!-- 3 Stars -->
+            <div id="res-stars" class="flex items-center justify-center gap-3 text-4xl sm:text-5xl my-3">
+                <span class="text-slate-600">★</span>
+                <span class="text-slate-600">★</span>
+                <span class="text-slate-600">★</span>
+            </div>
+
+            <!-- Stats -->
+            <div class="glass rounded-2xl p-3 mb-5 grid grid-cols-3 gap-2 text-xs">
+                <div>
+                    <div class="text-slate-400">Кристаллы</div>
+                    <div id="res-crystals" class="font-black text-cyan-300 text-sm mt-0.5">0 / 0</div>
+                </div>
+                <div class="border-x border-white/10">
+                    <div class="text-slate-400">Время / Рекорд</div>
+                    <div id="res-time" class="font-black text-amber-300 text-sm mt-0.5">0.0с</div>
+                </div>
+                <div>
+                    <div class="text-slate-400">Дистанция</div>
+                    <div id="res-dist" class="font-black text-emerald-300 text-sm mt-0.5">220 м</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button id="btn-res-menu" class="flex-1 py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm bg-white/10 hover:bg-white/15 active:scale-95 transition">
+                    К уровням
+                </button>
+                <button id="btn-res-retry" class="flex-1 py-3 px-4 rounded-2xl font-bold text-xs sm:text-sm bg-slate-700 hover:bg-slate-600 active:scale-95 transition">
+                    Заново (R)
+                </button>
+                <button id="btn-res-next" class="flex-1 py-3 px-4 rounded-2xl font-black text-xs sm:text-sm bg-gradient-to-r from-sky-400 to-emerald-400 text-slate-950 active:scale-95 transition">
+                    Дальше ➔
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * 3D STICKMAN PARKOUR ISLANDS — 10 ISLANDS x 40 LEVELS (400 LEVELS)
+ * Coordinate system:
+ *   +Y = UP
+ *   -X = LEFT (Lane -1), 0 = CENTER (Lane 0), +X = RIGHT (Lane +1)
+ *   -Z = FORWARD (Stickman runs from Z = 0 into negative Z away from camera)
+ *   +Z = BACKWARD (3rd-person chase camera sits behind stickman)
+ */
+
+// ==========================================
+// 1. PROCEDURAL WEB AUDIO ENGINE
+// ==========================================
+class SoundEngine {
+    constructor() {
+        this.muted = false;
+        this.ctx = null;
+    }
+
+    unlock() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+    }
+
+    tone(freqStart, freqEnd, duration, type = 'sine', gainVal = 0.13) {
+        if (this.muted) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freqStart, now);
+        if (freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+        }
+
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+    }
+
+    countdownTick(go = false) {
+        if (go) {
+            this.tone(587.33, 880, 0.22, 'triangle', 0.16);
+        } else {
+            this.tone(440, 440, 0.11, 'sine', 0.12);
+        }
+    }
+
+    step() {
+        this.tone(115 + Math.random() * 25, 65, 0.05, 'triangle', 0.045);
+    }
+
+    lane() {
+        this.tone(280, 440, 0.08, 'sine', 0.085);
+    }
+
+    jump() {
+        this.tone(240, 580, 0.17, 'sine', 0.14);
+    }
+
+    spring() {
+        this.tone(310, 920, 0.28, 'triangle', 0.19);
+    }
+
+    boost() {
+        this.tone(420, 840, 0.22, 'sawtooth', 0.095);
+    }
+
+    slide() {
+        this.tone(230, 85, 0.22, 'sawtooth', 0.075);
+    }
+
+    crumble() {
+        this.tone(190, 75, 0.26, 'square', 0.1);
+    }
+
+    crystal() {
+        this.tone(720, 1240, 0.13, 'sine', 0.13);
+    }
+
+    checkpoint() {
+        this.tone(523.25, 783.99, 0.18, 'triangle', 0.14);
+    }
+
+    crash() {
+        this.tone(160, 38, 0.34, 'sawtooth', 0.21);
+    }
+
+    win() {
+        if (this.muted) return;
+        this.unlock();
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((n, idx) => {
+            setTimeout(() => this.tone(n, n * 1.01, 0.22, 'triangle', 0.15), idx * 85);
+        });
+    }
+}
+
+const sfx = new SoundEngine();
+
+// ==========================================
+// 2. TEN THEMED 3D ISLANDS & 40 DISTINCT LEVEL ARCHETYPES
+// ==========================================
+const ISLANDS = [
+    {
+        id: 0,
+        name: 'Остров 1: Небесный Полигон',
+        shortName: 'Небесный Полигон',
+        desc: 'Светлые парящие арены для освоения прыжков, подкатов и ритма',
+        skyTop: 0x0f172a, skyBottom: 0x38bdf8, fogColor: 0x1e3a5f,
+        deckColor: 0xf1f5f9, rockColor: 0x64748b, trimColor: 0x38bdf8,
+        stickBody: 0x090d16, stickRim: 0x38bdf8, obsColor: 0xf43f5e,
+        baseSpeed: 20.0
+    },
+    {
+        id: 1,
+        name: 'Остров 2: Индустриальный Док',
+        shortName: 'Индустриальный Док',
+        desc: 'Стальные настилы, поршневые блоки, ускорители и хрупкие мостки',
+        skyTop: 0x1c1917, skyBottom: 0xd97706, fogColor: 0x451a03,
+        deckColor: 0x334155, rockColor: 0x1e293b, trimColor: 0xf59e0b,
+        stickBody: 0x050505, stickRim: 0xfbbf24, obsColor: 0xea580c,
+        baseSpeed: 21.4
+    },
+    {
+        id: 2,
+        name: 'Остров 3: Неоновый Мегаполис',
+        shortName: 'Неоновый Мегаполис',
+        desc: 'Ночные крыши, пульсирующие лазеры, трамплины и скоростные связки',
+        skyTop: 0x090514, skyBottom: 0x581c87, fogColor: 0x1e1b4b,
+        deckColor: 0x111827, rockColor: 0x090d16, trimColor: 0x22d3ee,
+        stickBody: 0xffffff, stickRim: 0xe879f9, obsColor: 0xf43f5e,
+        baseSpeed: 22.8
+    },
+    {
+        id: 3,
+        name: 'Остров 4: Вулканические Руины',
+        shortName: 'Вулканические Руины',
+        desc: 'Обломки над магмой, маятниковые преграды и осыпающиеся плиты',
+        skyTop: 0x180404, skyBottom: 0x991b1b, fogColor: 0x450a0a,
+        deckColor: 0x292524, rockColor: 0x1c1917, trimColor: 0xf97316,
+        stickBody: 0x0a0a0a, stickRim: 0xfb923c, obsColor: 0xef4444,
+        baseSpeed: 24.2
+    },
+    {
+        id: 4,
+        name: 'Остров 5: Кристальный Каньон',
+        shortName: 'Кристальный Каньон',
+        desc: 'Бирюзовые шпили, зеркальные мосты и точные воздушные перестроения',
+        skyTop: 0x042f2e, skyBottom: 0x2dd4bf, fogColor: 0x115e59,
+        deckColor: 0x0f172a, rockColor: 0x134e4a, trimColor: 0x5eead4,
+        stickBody: 0xf8fafc, stickRim: 0x2dd4bf, obsColor: 0xf43f5e,
+        baseSpeed: 25.4
+    },
+    {
+        id: 5,
+        name: 'Остров 6: Кибер-Лаборатория',
+        shortName: 'Кибер-Лаборатория',
+        desc: 'Лазерные сетки, скользящие блоки и плотные ритм-комбинации',
+        skyTop: 0x051923, skyBottom: 0x0284c7, fogColor: 0x0c4a6e,
+        deckColor: 0x1e293b, rockColor: 0x0f172a, trimColor: 0x38bdf8,
+        stickBody: 0x070b14, stickRim: 0x38bdf8, obsColor: 0xe11d48,
+        baseSpeed: 26.6
+    },
+    {
+        id: 6,
+        name: 'Остров 7: Ледяной Пик',
+        shortName: 'Ледяной Пик',
+        desc: 'Морозные вершины, длинные пролёты и быстрая смена полос',
+        skyTop: 0x0c192c, skyBottom: 0x7dd3fc, fogColor: 0x0369a1,
+        deckColor: 0xe0f2fe, rockColor: 0x38bdf8, trimColor: 0x0284c7,
+        stickBody: 0x0f172a, stickRim: 0x38bdf8, obsColor: 0xf43f5e,
+        baseSpeed: 27.8
+    },
+    {
+        id: 7,
+        name: 'Остров 8: Пустынный Монолит',
+        shortName: 'Пустынный Монолит',
+        desc: 'Раскалённые дюны, высокие монолиты, лазеры и подвижные барьеры',
+        skyTop: 0x271306, skyBottom: 0xf59e0b, fogColor: 0x78350f,
+        deckColor: 0xd6d3d1, rockColor: 0x92400e, trimColor: 0xfbbf24,
+        stickBody: 0x1c1917, stickRim: 0xf59e0b, obsColor: 0xdc2626,
+        baseSpeed: 29.0
+    },
+    {
+        id: 8,
+        name: 'Остров 9: Гравитационный Шлюз',
+        shortName: 'Гравитационный Шлюз',
+        desc: 'Аномальные прыжки, вертикальные поршни и лазерные барьеры',
+        skyTop: 0x120726, skyBottom: 0xa855f7, fogColor: 0x3b0764,
+        deckColor: 0x1e1b4b, rockColor: 0x312e81, trimColor: 0xc084fc,
+        stickBody: 0xf8fafc, stickRim: 0xc084fc, obsColor: 0xf43f5e,
+        baseSpeed: 30.2
+    },
+    {
+        id: 9,
+        name: 'Остров 10: Тёмная Цитадель',
+        shortName: 'Тёмная Цитадель',
+        desc: 'Финальная крепость мастеров: максимальная скорость и все виды ловушек',
+        skyTop: 0x050508, skyBottom: 0xbe123c, fogColor: 0x4c0519,
+        deckColor: 0x18181b, rockColor: 0x09090b, trimColor: 0xfb7185,
+        stickBody: 0xffffff, stickRim: 0xf43f5e, obsColor: 0xf43f5e,
+        baseSpeed: 31.5
+    }
+];
+
+// 40 distinct level archetypes so every single level 1..40 has its own name, pattern & pacing
+const ARCHETYPE_TEMPLATES = [
+    'Разминка: Спринт',
+    'Коридор подкатов',
+    'Первые пропасти',
+    'Воздушные батуты',
+    'Турбо-разгон',
+    'Слалом колонн',
+    'Хрупкие мостки',
+    'Движущиеся блоки',
+    'Ритм: Прыжок-Подкат',
+    'Архипелаг разрывов',
+    'Лазерный рубеж',
+    'Высотные стены',
+    'Обвал платформ',
+    'Горизонтальный строй',
+    'Вертикальные поршни',
+    'Маятниковый каскад',
+    'Лазерная сетка',
+    'Скоростной слалом',
+    'Двойной акробат',
+    'БОСС-РУБЕЖ I',
+    'Каскад батутов',
+    'Хрупкий каньон',
+    'Лазерный туннель',
+    'Маятниковый пресс',
+    'Перестроения в полёте',
+    'Огненный / Лазерный ритм',
+    'Движущийся лабиринт',
+    'Турбо-пропасти',
+    'Стены и подкаты',
+    'Пульс лазеров',
+    'Акробатический шторм',
+    'Неустойчивый мост',
+    'Двойные ловушки',
+    'Сверхзвуковой коридор',
+    'Маятники и лазеры',
+    'Хаос полос',
+    'На грани обрыва',
+    'Испытание титана',
+    'Предфинальный штурм',
+    'ФИНАЛЬНЫЙ БОСС ОСТРОВА'
+];
+
+const LEVELS_PER_ISLAND = 40;
+const LANE_OFFSET = 2.4;
+const LANE_X = [-LANE_OFFSET, 0, LANE_OFFSET];
+
+// ==========================================
+// 3. LOCAL STORAGE PROGRESSION & BEST TIMES
+// ==========================================
+const SAVE_KEY = 'stickman_parkour_3d_10x40_v1';
+let saveState = {
+    stars: {},     // "islandId_levelNum" -> 1..3
+    bestTime: {},  // "islandId_levelNum" -> seconds float
+    leftHanded: false
+};
+
+function loadSave() {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed.stars && typeof parsed.stars === 'object') saveState.stars = parsed.stars;
+            if (parsed.bestTime && typeof parsed.bestTime === 'object') saveState.bestTime = parsed.bestTime;
+            if (typeof parsed.leftHanded === 'boolean') saveState.leftHanded = parsed.leftHanded;
+        }
+    } catch (e) {}
+}
+
+function writeSave() {
+    try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(saveState));
+    } catch (e) {}
+}
+
+function getLevelStars(islandId, lvl) {
+    return saveState.stars[`${islandId}_${lvl}`] || 0;
+}
+
+function getBestTime(islandId, lvl) {
+    return saveState.bestTime[`${islandId}_${lvl}`] || null;
+}
+
+function getTotalStars() {
+    return Object.values(saveState.stars).reduce((a, b) => a + b, 0);
+}
+
+function getCompletedCount() {
+    return Object.values(saveState.stars).filter(s => s > 0).length;
+}
+
+// Strict progression: Island 0 open; Island K opens only after Level 40 of Island K-1
+function isIslandOpen(islandId) {
+    if (islandId === 0) return true;
+    return getLevelStars(islandId - 1, LEVELS_PER_ISLAND) > 0;
+}
+
+// Level 1 open in unlocked island; Level N opens only after Level N-1
+function isLevelOpen(islandId, lvl) {
+    if (!isIslandOpen(islandId)) return false;
+    if (lvl === 1) return true;
+    return getLevelStars(islandId, lvl - 1) > 0;
+}
+
+// ==========================================
+// 4. LEVEL GENERATOR FOR ALL 400 DISTINCT LEVELS
+// ==========================================
+function seededRandom(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+    };
+}
+
+function computeLevelLength(islandId, lvl) {
+    // Scales from ~220m on Level 1 up to ~1620m on Level 40
+    return Math.round(210 + Math.pow(lvl, 1.38) * 11.4 + islandId * 38);
+}
+
+function getDifficultyBadge(lvl) {
+    if (lvl <= 10) return { label: 'Лёгкий', dot: 'bg-emerald-400' };
+    if (lvl <= 20) return { label: 'Средний', dot: 'bg-sky-400' };
+    if (lvl <= 39) return { label: 'Сложный', dot: 'bg-amber-400' };
+    return { label: 'БОСС', dot: 'bg-rose-500' };
+}
+
+function getLevelArchetype(lvl) {
+    const idx = (lvl - 1) % ARCHETYPE_TEMPLATES.length;
+    let name = ARCHETYPE_TEMPLATES[idx];
+    if (lvl === 20) name = 'БОСС-РУБЕЖ (УР. 20)';
+    if (lvl === 40) name = 'ФИНАЛЬНЫЙ БОСС ОСТРОВА';
+    return name;
+}
+
+function generateLevel(islandId, lvl) {
+    const island = ISLANDS[islandId];
+    const rand = seededRandom((islandId + 1) * 100003 + lvl * 9173 + lvl * lvl * 31);
+    const totalLength = computeLevelLength(islandId, lvl);
+    const speed = island.baseSpeed + (lvl - 1) * 0.26;
+    const diff = getDifficultyBadge(lvl);
+    const archetype = getLevelArchetype(lvl);
+
+    const segments = [];    // { zStart, zEnd, isCrumble, triggered, fallVy, offsetY }
+    const obstacles = [];   // { type, lane, z, moveSpeed, moveAmp, phase, cycleLen, activeRatio }
+    const crystals = [];    // { lane, y, z, collected }
+    const checkpoints = []; // { z, triggered }
+
+    let cursorZ = -22;
+    let segStartZ = 14;
+
+    // Guaranteed fair spacing based on speed
+    const reactionSpacing = Math.max(20.5, speed * 0.72 - (lvl / 40) * 2.2);
+    const spacingJitter = 6.5;
+
+    // Checkpoints every ~320m on longer levels
+    const cpCount = Math.floor(totalLength / 320);
+    const cpTargets = [];
+    for (let c = 1; c <= cpCount; c++) {
+        cpTargets.push(-totalLength * (c / (cpCount + 1)));
+    }
+    let nextCpIdx = 0;
+
+    // Pattern flavor driven by level index (1..40) and island
+    const patternType = (lvl + islandId * 3) % 8;
+    let lastAction = 'hurdle';
+
+    while (cursorZ > -(totalLength - 46)) {
+        const step = reactionSpacing + rand() * spacingJitter;
+        cursorZ -= step;
+
+        if (nextCpIdx < cpTargets.length && cursorZ <= cpTargets[nextCpIdx]) {
+            checkpoints.push({ z: cursorZ, triggered: false });
+            nextCpIdx++;
+            cursorZ -= 14;
+            continue;
+        }
+
+        const r = rand();
+
+        // A. Chasm / Gap (more common in gap/archipelago levels)
+        const chasmProb = (patternType === 2 || lvl === 10 || lvl === 28 || lvl === 40) ? 0.24 : 0.11;
+        if (lvl >= 3 && r < chasmProb) {
+            const gapLen = Math.min(11.2, 5.6 + (lvl / 40) * 3.8 + islandId * 0.15);
+            segments.push({ zStart: segStartZ, zEnd: cursorZ, isCrumble: false });
+
+            const arcLane = Math.floor(rand() * 3) - 1;
+            for (let c = 0; c < 3; c++) {
+                const t = (c + 1) / 4;
+                crystals.push({
+                    lane: arcLane,
+                    y: 1.35 + Math.sin(t * Math.PI) * 2.1,
+                    z: cursorZ - gapLen * t,
+                    collected: false
+                });
+            }
+
+            cursorZ -= gapLen;
+            segStartZ = cursorZ;
+            continue;
+        }
+
+        // B. Fragile Crumbling Bridge (collapses after stickman steps on it)
+        const crumbleProb = (patternType === 6 || lvl === 22 || lvl === 32 || lvl === 40) ? 0.22 : 0.08;
+        if (lvl >= 5 && r < chasmProb + crumbleProb) {
+            const bridgeLen = 14 + rand() * 8;
+            segments.push({ zStart: segStartZ, zEnd: cursorZ, isCrumble: false });
+            segments.push({
+                zStart: cursorZ,
+                zEnd: cursorZ - bridgeLen,
+                isCrumble: true,
+                triggered: false,
+                fallVy: 0,
+                offsetY: 0
+            });
+
+            const lane = Math.floor(rand() * 3) - 1;
+            for (let c = 0; c < 3; c++) {
+                crystals.push({
+                    lane,
+                    y: 0.95,
+                    z: cursorZ - (bridgeLen * (c + 1)) / 4,
+                    collected: false
+                });
+            }
+
+            cursorZ -= bridgeLen;
+            segStartZ = cursorZ;
+            continue;
+        }
+
+        // C. Pulsing / Sweeping Laser Beam or Laser Grid (with charge warning before firing)
+        const laserProb = (patternType === 1 || lvl >= 11) ? 0.16 : 0.0;
+        if (r < chasmProb + crumbleProb + laserProb) {
+            const isLaserGrid = lvl >= 17 && rand() < 0.42;
+            const lLane = isLaserGrid ? 0 : (Math.floor(rand() * 3) - 1);
+            obstacles.push({
+                type: isLaserGrid ? 'laserGrid' : 'laserBeam',
+                lane: lLane,
+                z: cursorZ,
+                moveSpeed: 1.8 + (lvl / 40) * 1.4,
+                moveAmp: isLaserGrid ? 0 : LANE_OFFSET,
+                phase: rand() * Math.PI * 2,
+                cycleLen: Math.max(2.1, 3.2 - (lvl / 40) * 0.9),
+                activeRatio: 0.48
+            });
+
+            // Guaranteed safe alternative lane for single laserBeam
+            if (!isLaserGrid) {
+                const safeL = lLane === 0 ? (rand() > 0.5 ? -1 : 1) : 0;
+                crystals.push({ lane: safeL, y: 0.95, z: cursorZ, collected: false });
+            } else {
+                // Can be jumped over cleanly
+                crystals.push({ lane: 0, y: 2.35, z: cursorZ, collected: false });
+            }
+            continue;
+        }
+
+        // D. Moving Horizontal / Oscillating Block or Sweeper
+        const moverProb = (patternType === 7 || lvl >= 7) ? 0.18 : 0.04;
+        if (r < chasmProb + crumbleProb + laserProb + moverProb) {
+            const mType = (lvl >= 15 && rand() < 0.35) ? 'sweeper' : 'mover';
+            obstacles.push({
+                type: mType,
+                lane: 0,
+                z: cursorZ,
+                moveSpeed: 2.0 + (lvl / 40) * 1.85 + islandId * 0.12,
+                moveAmp: LANE_OFFSET,
+                phase: rand() * Math.PI * 2
+            });
+            crystals.push({ lane: rand() > 0.5 ? -1 : 1, y: 0.95, z: cursorZ - 2.4, collected: false });
+            continue;
+        }
+
+        // E. Trampoline Spring + Tall Wall
+        const springProb = (patternType === 3 || lvl === 4 || lvl === 21) ? 0.18 : 0.09;
+        if (lvl >= 4 && r < chasmProb + crumbleProb + laserProb + moverProb + springProb) {
+            const sLane = Math.floor(rand() * 3) - 1;
+            obstacles.push({ type: 'spring', lane: sLane, z: cursorZ });
+            obstacles.push({ type: 'tallWall', lane: sLane, z: cursorZ - 6.4 });
+            for (let c = 0; c < 3; c++) {
+                crystals.push({
+                    lane: sLane,
+                    y: 3.7 + Math.sin(((c + 1) / 4) * Math.PI) * 1.8,
+                    z: cursorZ - (3.4 + c * 2.7),
+                    collected: false
+                });
+            }
+            cursorZ -= 12.5;
+            continue;
+        }
+
+        // F. Speed Boost Pad
+        if (r < chasmProb + crumbleProb + laserProb + moverProb + springProb + 0.10) {
+            const bLane = Math.floor(rand() * 3) - 1;
+            obstacles.push({ type: 'boost', lane: bLane, z: cursorZ });
+            for (let c = 0; c < 3; c++) {
+                crystals.push({ lane: bLane, y: 0.95, z: cursorZ - (2.6 + c * 2.5), collected: false });
+            }
+            cursorZ -= 8.5;
+            continue;
+        }
+
+        // G. Multi-Lane Hurdle / Beam / Pillar Wave (always preserves >= 1 clear path)
+        const safeLane = Math.floor(rand() * 3) - 1;
+        let safeAct = 'none';
+        if (patternType === 0 || patternType === 3) {
+            safeAct = rand() < 0.72 ? 'hurdle' : 'none';
+        } else if (patternType === 1) {
+            safeAct = rand() < 0.72 ? 'beam' : 'none';
+        } else if (patternType === 4 || lvl >= 9) {
+            safeAct = lastAction === 'hurdle' ? 'beam' : 'hurdle';
+        } else {
+            const ar = rand();
+            safeAct = ar < 0.35 ? 'hurdle' : ar < 0.7 ? 'beam' : 'none';
+        }
+        if (safeAct !== 'none') lastAction = safeAct;
+
+        for (let lane = -1; lane <= 1; lane++) {
+            if (lane === safeLane) {
+                if (safeAct !== 'none') {
+                    obstacles.push({ type: safeAct, lane, z: cursorZ });
+                }
+                crystals.push({
+                    lane,
+                    y: safeAct === 'hurdle' ? 2.5 : 0.9,
+                    z: cursorZ,
+                    collected: false
+                });
+            } else {
+                const roll = rand();
+                if (lvl <= 2 && roll < 0.45) continue;
+                if (roll < 0.24 && lvl >= 6) {
+                    obstacles.push({ type: 'tallWall', lane, z: cursorZ });
+                } else if (roll < 0.56) {
+                    obstacles.push({ type: 'pillar', lane, z: cursorZ });
+                } else if (roll < 0.78) {
+                    obstacles.push({ type: 'hurdle', lane, z: cursorZ });
+                } else {
+                    obstacles.push({ type: 'beam', lane, z: cursorZ });
+                }
+            }
+        }
+    }
+
+    segments.push({ zStart: segStartZ, zEnd: -(totalLength + 45), isCrumble: false });
+
+    return {
+        islandId,
+        lvl,
+        archetype,
+        difficulty: diff,
+        speed,
+        totalLength,
+        segments,
+        obstacles,
+        crystals,
+        checkpoints
+    };
+}
+
+// ==========================================
+// 5. THREE.JS SCENE & LIGHTING SETUP
+// ==========================================
+const container = document.getElementById('canvas-container');
+const scene = new THREE.Scene();
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 360);
+camera.up.set(0, 1, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.92);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffffff, 1.15);
+sunLight.position.set(16, 36, 14);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 1024;
+sunLight.shadow.mapSize.height = 1024;
+sunLight.shadow.camera.near = 5;
+sunLight.shadow.camera.far = 115;
+const shadowExtent = 28;
+sunLight.shadow.camera.left = -shadowExtent;
+sunLight.shadow.camera.right = shadowExtent;
+sunLight.shadow.camera.top = shadowExtent;
+sunLight.shadow.camera.bottom = -shadowExtent;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const skyGeo = new THREE.SphereGeometry(220, 24, 16);
+const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+        topColor: { value: new THREE.Color(0x0f172a) },
+        bottomColor: { value: new THREE.Color(0x38bdf8) }
+    },
+    vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+    `,
+    fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 bottomColor;
+        varying vec3 vWorldPos;
+        void main() {
+            float h = normalize(vWorldPos).y;
+            gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), 0.65), 0.0)), 1.0);
+        }
+    `
+});
+const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+scene.add(skyMesh);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+const bgIslandsGroup = new THREE.Group();
+scene.add(bgIslandsGroup);
+
+function rebuildBackgroundIslands(islandCfg) {
+    while (bgIslandsGroup.children.length > 0) {
+        bgIslandsGroup.remove(bgIslandsGroup.children[0]);
+    }
+    const rockMat = new THREE.MeshStandardMaterial({ color: islandCfg.rockColor, roughness: 0.85 });
+    const topMat = new THREE.MeshStandardMaterial({ color: islandCfg.deckColor, roughness: 0.6 });
+
+    for (let i = 0; i < 24; i++) {
+        const g = new THREE.Group();
+        const radius = 5 + (i % 5) * 3.4;
+        const height = 9 + (i % 4) * 5;
+
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 6), rockMat);
+        cone.rotation.x = Math.PI;
+        cone.position.y = -height / 2;
+        g.add(cone);
+
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.98, radius, 1.2, 6), topMat);
+        cap.position.y = 0.4;
+        g.add(cap);
+
+        const side = i % 2 === 0 ? -1 : 1;
+        g.position.set(
+            side * (24 + (i * 13) % 45),
+            -6 + ((i * 7) % 22) - 8,
+            -(i * 48) + 30
+        );
+        bgIslandsGroup.add(g);
+    }
+}
+
+// ==========================================
+// 6. 3D STICKMAN & LANDING PROJECTION MARKER
+// ==========================================
+class Stickman3D {
+    constructor() {
+        this.root = new THREE.Group();
+        this.rig = new THREE.Group();
+        this.root.add(this.rig);
+
+        this.bodyMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.35, metalness: 0.1 });
+        this.rimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+        this.head = new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 16), this.bodyMat);
+        this.head.position.set(0, 1.85, 0);
+        this.head.castShadow = true;
+        this.rig.add(this.head);
+
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.16), this.rimMat);
+        visor.position.set(0, 0.03, -0.24);
+        this.head.add(visor);
+
+        this.torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.72, 12), this.bodyMat);
+        this.torso.position.set(0, 1.22, 0);
+        this.torso.castShadow = true;
+        this.rig.add(this.torso);
+
+        this.scarf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.65), this.rimMat);
+        this.scarf.position.set(0, 1.52, 0.32);
+        this.rig.add(this.scarf);
+
+        const makeLimb = (len, rad) => {
+            const pivot = new THREE.Group();
+            const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 0.85, len, 10), this.bodyMat);
+            mesh.position.y = -len / 2;
+            mesh.castShadow = true;
+            pivot.add(mesh);
+            return pivot;
+        };
+
+        this.armL = makeLimb(0.62, 0.075);
+        this.armL.position.set(-0.22, 1.52, 0);
+        this.rig.add(this.armL);
+
+        this.armR = makeLimb(0.62, 0.075);
+        this.armR.position.set(0.22, 1.52, 0);
+        this.rig.add(this.armR);
+
+        this.legL = makeLimb(0.78, 0.09);
+        this.legL.position.set(-0.12, 0.88, 0);
+        this.rig.add(this.legL);
+
+        this.legR = makeLimb(0.78, 0.09);
+        this.legR.position.set(0.12, 0.88, 0);
+        this.rig.add(this.legR);
+
+        this.targetGroup = new THREE.Group();
+        const ringGeo = new THREE.RingGeometry(0.32, 0.56, 24);
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.78,
+            depthWrite: false
+        });
+        this.targetRing = new THREE.Mesh(ringGeo, ringMat);
+        this.targetRing.rotation.x = -Math.PI / 2;
+        this.targetGroup.add(this.targetRing);
+
+        const beamGeo = new THREE.CylinderGeometry(0.03, 0.03, 1, 8);
+        const beamMat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.45
+        });
+        this.targetBeam = new THREE.Mesh(beamGeo, beamMat);
+        this.targetGroup.add(this.targetBeam);
+
+        scene.add(this.targetGroup);
+        scene.add(this.root);
+    }
+
+    setTheme(islandCfg) {
+        this.bodyMat.color.setHex(islandCfg.stickBody);
+        this.rimMat.color.setHex(islandCfg.stickRim);
+        this.targetRing.material.color.setHex(islandCfg.trimColor);
+        this.targetBeam.material.color.setHex(islandCfg.trimColor);
+    }
+
+    animate(nowSec, p) {
+        this.rig.rotation.set(0, 0, 0);
+        this.rig.position.set(0, 0, 0);
+        this.scarf.rotation.x = Math.sin(nowSec * 18) * 0.22;
+
+        if (p.isCrashed) {
+            this.rig.rotation.x = Math.PI / 2.2;
+            this.rig.position.y = 0.35;
+            this.armL.rotation.x = 2.1;
+            this.armR.rotation.x = 1.7;
+            this.legL.rotation.x = -0.5;
+            this.legR.rotation.x = 0.4;
+            return;
+        }
+
+        if (p.isSliding) {
+            this.rig.rotation.x = 1.15;
+            this.rig.position.y = 0.38;
+            this.legL.rotation.x = -1.25;
+            this.legR.rotation.x = -0.45;
+            this.armL.rotation.x = 0.7;
+            this.armR.rotation.x = -0.6;
+            return;
+        }
+
+        if (!p.isGrounded) {
+            const airElapsed = nowSec - p.jumpStartTime;
+            if (p.isSpringJump) {
+                this.rig.position.y = 1.0;
+                this.rig.rotation.x = -airElapsed * 9.5;
+                this.legL.rotation.x = -1.1;
+                this.legR.rotation.x = -1.1;
+                this.armL.rotation.x = -1.4;
+                this.armR.rotation.x = -1.4;
+            } else {
+                const flipT = Math.min(1, airElapsed / 0.52);
+                this.rig.position.y = 0.95;
+                this.rig.rotation.x = -flipT * Math.PI * 2;
+                this.legL.rotation.x = -0.85;
+                this.legR.rotation.x = -0.85;
+                this.armL.rotation.x = -1.1;
+                this.armR.rotation.x = -1.1;
+            }
+            return;
+        }
+
+        const freq = 16;
+        const swing = Math.sin(nowSec * freq);
+        const bob = Math.abs(Math.cos(nowSec * freq)) * 0.12;
+
+        this.rig.position.y = bob;
+        this.rig.rotation.x = -0.18;
+        this.rig.rotation.z = -p.vx * 0.032;
+
+        this.legL.rotation.x = swing * 0.95;
+        this.legR.rotation.x = -swing * 0.95;
+        this.armL.rotation.x = -swing * 0.85;
+        this.armR.rotation.x = swing * 0.85;
+    }
+}
+
+const stickman = new Stickman3D();
+
+// ==========================================
+// 7. WORLD BUILDER & LEVEL STATE
+// ==========================================
+let currentIslandId = 0;
+let currentLevelNum = 1;
+let levelData = null;
+
+// States: 'MENU' | 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'WIN' | 'GAMEOVER'
+let gameState = 'MENU';
+let countdownTimer = 0;
+let lastCountdownInt = 4;
+
+let floorSegments = [];
+let obstacleObjs = [];
+let crystalObjs = [];
+let checkpointObjs = [];
+let particles = [];
+
+const player = {
+    lane: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    vx: 0,
+    vy: 0,
+    isGrounded: true,
+    coyoteTimer: 0,
+    jumpBufferTimer: 0,
+    slideBufferTimer: 0,
+    isSliding: false,
+    slideTimer: 0,
+    boostTimer: 0,
+    isCrashed: false,
+    isSpringJump: false,
+    jumpStartTime: 0,
+    crystals: 0,
+    deaths: 0,
+    elapsedTime: 0,
+    checkpointsHit: 0,
+    respawnZ: 0,
+    stepTimer: 0
+};
+
+function clearLevelWorld() {
+    while (worldGroup.children.length > 0) {
+        worldGroup.remove(worldGroup.children[0]);
+    }
+    floorSegments = [];
+    obstacleObjs = [];
+    crystalObjs = [];
+    checkpointObjs = [];
+    particles = [];
+}
+
+function spawnBurst(pos, hexColor, count = 14) {
+    const geo = new THREE.BoxGeometry(0.17, 0.17, 0.17);
+    const mat = new THREE.MeshBasicMaterial({ color: hexColor });
+    for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.copy(pos);
+        worldGroup.add(m);
+        particles.push({
+            mesh: m,
+            vx: (Math.random() - 0.5) * 9,
+            vy: Math.random() * 7 + 2,
+            vz: (Math.random() - 0.5) * 9,
+            life: 0.48 + Math.random() * 0.25
+        });
+    }
+}
+
+function loadLevelScene(islandId, lvl, keepRespawn = false) {
+    clearLevelWorld();
+
+    const cfg = ISLANDS[islandId];
+    if (!keepRespawn || !levelData) {
+        levelData = generateLevel(islandId, lvl);
+        player.deaths = 0;
+        player.elapsedTime = 0;
+        player.checkpointsHit = 0;
+        player.respawnZ = 0;
+        player.crystals = 0;
+    }
+
+    skyMat.uniforms.topColor.value.setHex(cfg.skyTop);
+    skyMat.uniforms.bottomColor.value.setHex(cfg.skyBottom);
+    scene.fog = new THREE.FogExp2(cfg.fogColor, 0.0072);
+    stickman.setTheme(cfg);
+    rebuildBackgroundIslands(cfg);
+
+    const deckMat = new THREE.MeshStandardMaterial({ color: cfg.deckColor, roughness: 0.55, metalness: 0.12 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: cfg.rockColor, roughness: 0.85 });
+    const trimMat = new THREE.MeshBasicMaterial({ color: cfg.trimColor });
+    const obsMat = new THREE.MeshStandardMaterial({ color: cfg.obsColor, roughness: 0.35, metalness: 0.22 });
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const crumbleMat = new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0x9a3412,
+        emissiveIntensity: 0.35,
+        roughness: 0.45
+    });
+
+    const trackW = LANE_OFFSET * 3 + 1.2;
+
+    // 1. Segments
+    levelData.segments.forEach(seg => {
+        const len = Math.abs(seg.zStart - seg.zEnd);
+        const midZ = (seg.zStart + seg.zEnd) / 2;
+        const segGroup = new THREE.Group();
+
+        if (seg.isCrumble) {
+            seg.triggered = false;
+            seg.fallVy = 0;
+            seg.offsetY = 0;
+
+            const plank = new THREE.Mesh(new THREE.BoxGeometry(trackW * 0.94, 0.65, len), crumbleMat);
+            plank.position.set(0, -0.325, midZ);
+            plank.receiveShadow = true;
+            segGroup.add(plank);
+
+            const stripeCount = Math.max(2, Math.floor(len / 3));
+            for (let s = 0; s < stripeCount; s++) {
+                const sz = seg.zStart - (len * (s + 0.5)) / stripeCount;
+                const warn = new THREE.Mesh(
+                    new THREE.BoxGeometry(trackW * 0.9, 0.04, 0.35),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                warn.position.set(0, 0.02, sz);
+                segGroup.add(warn);
+            }
+        } else {
+            const deck = new THREE.Mesh(new THREE.BoxGeometry(trackW, 1.2, len), deckMat);
+            deck.position.set(0, -0.6, midZ);
+            deck.receiveShadow = true;
+            segGroup.add(deck);
+
+            const under = new THREE.Mesh(new THREE.BoxGeometry(trackW * 0.84, 3.0, len * 0.98), rockMat);
+            under.position.set(0, -2.6, midZ);
+            segGroup.add(under);
+
+            [-trackW / 2 + 0.1, trackW / 2 - 0.1].forEach(ex => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, len), trimMat);
+                rail.position.set(ex, 0.07, midZ);
+                segGroup.add(rail);
+            });
+
+            [-LANE_OFFSET / 2, LANE_OFFSET / 2].forEach(lx => {
+                const line = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, len), trimMat);
+                line.position.set(lx, 0.01, midZ);
+                segGroup.add(line);
+            });
+        }
+
+        worldGroup.add(segGroup);
+        floorSegments.push({ ...seg, group: segGroup });
+    });
+
+    // 2. Obstacles (including Lasers, Movers, Sweepers, Springs, Boosts, Walls, Beams, Hurdles)
+    levelData.obstacles.forEach(obs => {
+        const x = LANE_X[obs.lane + 1];
+        const g = new THREE.Group();
+        g.position.set(x, 0, obs.z);
+
+        const objRecord = { ...obs, mesh: g, currentX: x, isLaserActive: false };
+
+        if (obs.type === 'hurdle') {
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.0, 0.65), obsMat);
+            bar.position.y = 0.5;
+            bar.castShadow = true;
+            g.add(bar);
+
+            const topStripe = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.14, 0.68), stripeMat);
+            topStripe.position.y = 0.9;
+            g.add(topStripe);
+        } else if (obs.type === 'beam') {
+            const beam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 0.85), obsMat);
+            beam.position.y = 1.98;
+            beam.castShadow = true;
+            g.add(beam);
+
+            const botStripe = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.12, 0.88), stripeMat);
+            botStripe.position.y = 1.25;
+            g.add(botStripe);
+
+            [-1.02, 1.02].forEach(px => {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 0.45), rockMat);
+                post.position.set(px, 1.375, 0);
+                g.add(post);
+            });
+        } else if (obs.type === 'pillar') {
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(2.05, 2.8, 1.35), obsMat);
+            wall.position.y = 1.4;
+            wall.castShadow = true;
+            g.add(wall);
+
+            const cross = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 1.4), stripeMat);
+            cross.position.y = 1.6;
+            cross.rotation.z = 0.55;
+            g.add(cross);
+        } else if (obs.type === 'tallWall') {
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(2.15, 4.3, 1.45), obsMat);
+            wall.position.y = 2.15;
+            wall.castShadow = true;
+            g.add(wall);
+
+            [1.4, 2.9].forEach(sy => {
+                const band = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 1.5), stripeMat);
+                band.position.y = sy;
+                g.add(band);
+            });
+        } else if (obs.type === 'mover') {
+            const block = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.15, 1.15), obsMat);
+            block.position.y = 1.075;
+            block.castShadow = true;
+            g.add(block);
+
+            const band = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.24, 1.2), trimMat);
+            band.position.y = 1.08;
+            g.add(band);
+        } else if (obs.type === 'sweeper') {
+            // Sweeping low-mid hazard bar oscillating sideways
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.15, 0.75), obsMat);
+            bar.position.y = 0.65;
+            bar.castShadow = true;
+            g.add(bar);
+
+            const glow = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.16, 0.8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+            glow.position.y = 1.12;
+            g.add(glow);
+        } else if (obs.type === 'laserBeam') {
+            // Emitter base + pulsing vertical laser column with telegraph charge indicator
+            const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.34, 14), rockMat);
+            emitter.position.y = 0.17;
+            g.add(emitter);
+
+            const chargeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.35 });
+            const chargeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 10), chargeMat);
+            chargeMesh.position.y = 1.85;
+            g.add(chargeMesh);
+
+            const beamMat = new THREE.MeshBasicMaterial({ color: 0xff1e56, transparent: true, opacity: 0.92 });
+            const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 3.4, 12), beamMat);
+            beamMesh.position.y = 1.85;
+            g.add(beamMesh);
+
+            objRecord.chargeMesh = chargeMesh;
+            objRecord.beamMesh = beamMesh;
+        } else if (obs.type === 'laserGrid') {
+            // Horizontal laser gate across all 3 lanes (jump over when active!)
+            const halfSpan = trackW * 0.46;
+            const postMat = rockMat;
+            [-halfSpan, halfSpan].forEach(px => {
+                const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.45, 0.32), postMat);
+                post.position.set(px, 0.725, 0);
+                g.add(post);
+            });
+
+            const warnMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.4 });
+            const warnBar = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2, 0.12, 0.12), warnMat);
+            warnBar.position.set(0, 0.68, 0);
+            g.add(warnBar);
+
+            const hotMat = new THREE.MeshBasicMaterial({ color: 0xff1e56, transparent: true, opacity: 0.95 });
+            const hotBar = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 2, 0.28, 0.28), hotMat);
+            hotBar.position.set(0, 0.68, 0);
+            g.add(hotBar);
+
+            objRecord.chargeMesh = warnBar;
+            objRecord.beamMesh = hotBar;
+        } else if (obs.type === 'spring') {
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, 0.24, 16), rockMat);
+            base.position.y = 0.12;
+            g.add(base);
+
+            const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.14, 16), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+            pad.position.y = 0.26;
+            g.add(pad);
+        } else if (obs.type === 'boost') {
+            const strip = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 2.8), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            strip.position.y = 0.04;
+            g.add(strip);
+        }
+
+        worldGroup.add(g);
+        obstacleObjs.push(objRecord);
+    });
+
+    // 3. Crystals
+    const cGeo = new THREE.OctahedronGeometry(0.35, 0);
+    const cMat = new THREE.MeshStandardMaterial({
+        color: 0x22d3ee,
+        emissive: 0x0891b2,
+        emissiveIntensity: 0.75,
+        roughness: 0.15
+    });
+
+    levelData.crystals.forEach(c => {
+        if (keepRespawn && c.collected) return;
+        c.collected = false;
+        const m = new THREE.Mesh(cGeo, cMat);
+        m.position.set(LANE_X[c.lane + 1], c.y, c.z);
+        worldGroup.add(m);
+        crystalObjs.push({ ref: c, mesh: m });
+    });
+
+    // 4. Checkpoints
+    levelData.checkpoints.forEach(cp => {
+        const cpGroup = new THREE.Group();
+        cpGroup.position.set(0, 0, cp.z);
+        const cpMat = new THREE.MeshBasicMaterial({ color: cp.triggered ? 0x10b981 : 0xfbbf24 });
+
+        [-trackW / 2 + 0.25, trackW / 2 - 0.25].forEach(px => {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.6, 0.32), cpMat);
+            post.position.set(px, 1.8, 0);
+            cpGroup.add(post);
+        });
+        const line = new THREE.Mesh(new THREE.BoxGeometry(trackW, 0.05, 0.6), cpMat);
+        line.position.set(0, 0.025, 0);
+        cpGroup.add(line);
+
+        worldGroup.add(cpGroup);
+        checkpointObjs.push({ ref: cp, group: cpGroup, mat: cpMat });
+    });
+
+    // 5. Finish Arch
+    const finZ = -levelData.totalLength;
+    const finGroup = new THREE.Group();
+    finGroup.position.set(0, 0, finZ);
+    const finMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+
+    [-trackW / 2 + 0.3, trackW / 2 - 0.3].forEach(gx => {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.4, 0.5), finMat);
+        pillar.position.set(gx, 2.7, 0);
+        finGroup.add(pillar);
+    });
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(trackW, 0.8, 0.55), finMat);
+    banner.position.set(0, 5.2, 0);
+    finGroup.add(banner);
+
+    const floorStrip = new THREE.Mesh(new THREE.BoxGeometry(trackW, 0.06, 1.2), finMat);
+    floorStrip.position.set(0, 0.03, 0);
+    finGroup.add(floorStrip);
+
+    worldGroup.add(finGroup);
+
+    // Reset player state
+    player.lane = 0;
+    player.x = 0;
+    player.y = 0;
+    player.z = keepRespawn ? player.respawnZ : 0;
+    player.vx = 0;
+    player.vy = 0;
+    player.isGrounded = true;
+    player.coyoteTimer = 0.13;
+    player.jumpBufferTimer = 0;
+    player.slideBufferTimer = 0;
+    player.isSliding = false;
+    player.slideTimer = 0;
+    player.boostTimer = 0;
+    player.isCrashed = false;
+    player.isSpringJump = false;
+
+    stickman.root.position.set(player.x, player.y, player.z);
+    updateHUD();
+}
+
+// ==========================================
+// 8. INPUT HANDLERS (PC + MOBILE BUTTONS + SWIPES)
+// ==========================================
+function cmdLeft() {
+    if ((gameState !== 'PLAYING' && gameState !== 'COUNTDOWN') || player.isCrashed) return;
+    if (player.lane > -1) {
+        player.lane--;
+        sfx.lane();
+    }
+}
+
+function cmdRight() {
+    if ((gameState !== 'PLAYING' && gameState !== 'COUNTDOWN') || player.isCrashed) return;
+    if (player.lane < 1) {
+        player.lane++;
+        sfx.lane();
+    }
+}
+
+function cmdJump() {
+    if (gameState !== 'PLAYING' || player.isCrashed) return;
+    player.jumpBufferTimer = 0.15;
+}
+
+function cmdSlide() {
+    if (gameState !== 'PLAYING' || player.isCrashed) return;
+    player.slideBufferTimer = 0.15;
+    if (!player.isGrounded) {
+        player.vy = Math.min(player.vy, -24);
+        player.isSliding = true;
+        player.slideTimer = 0.66;
+        sfx.slide();
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const k = e.key.toLowerCase();
+
+    if (k === 'escape' || k === 'p') {
+        if (gameState === 'PLAYING' || gameState === 'COUNTDOWN') pauseGame();
+        else if (gameState === 'PAUSED') resumeGame();
+        return;
+    }
+
+    if (k === 'r') {
+        if (['PLAYING', 'COUNTDOWN', 'PAUSED', 'GAMEOVER', 'WIN'].includes(gameState)) {
+            startLevel(currentIslandId, currentLevelNum, false);
+        }
+        return;
+    }
+
+    if (gameState === 'GAMEOVER' && (k === ' ' || k === 'enter')) {
+        startLevel(currentIslandId, currentLevelNum, player.respawnZ < 0);
+        return;
+    }
+
+    if (gameState === 'WIN' && (k === ' ' || k === 'enter')) {
+        nextLevel();
+        return;
+    }
+
+    if (gameState !== 'PLAYING' && gameState !== 'COUNTDOWN') return;
+
+    if (k === 'a' || k === 'arrowleft') {
+        e.preventDefault();
+        cmdLeft();
+    } else if (k === 'd' || k === 'arrowright') {
+        e.preventDefault();
+        cmdRight();
+    } else if (k === 'w' || k === 'arrowup' || k === ' ') {
+        e.preventDefault();
+        cmdJump();
+    } else if (k === 's' || k === 'arrowdown' || k === 'shift' || k === 'control') {
+        e.preventDefault();
+        cmdSlide();
+    }
+});
+
+function bindPadButton(id, actionFn) {
+    const el = document.getElementById(id);
+    el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sfx.unlock();
+        el.classList.add('pressed');
+        actionFn();
+    });
+    const release = () => el.classList.remove('pressed');
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('pointerleave', release);
+}
+
+bindPadButton('btn-touch-left', cmdLeft);
+bindPadButton('btn-touch-right', cmdRight);
+bindPadButton('btn-touch-jump', cmdJump);
+bindPadButton('btn-touch-slide', cmdSlide);
+
+let swipeStartX = 0;
+let swipeStartY = 0;
+let swipeActive = false;
+
+container.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'PLAYING' && gameState !== 'COUNTDOWN') return;
+    sfx.unlock();
+    swipeStartX = e.clientX;
+    swipeStartY = e.clientY;
+    swipeActive = true;
+});
+
+container.addEventListener('pointermove', (e) => {
+    if (!swipeActive || (gameState !== 'PLAYING' && gameState !== 'COUNTDOWN')) return;
+    const dx = e.clientX - swipeStartX;
+    const dy = e.clientY - swipeStartY;
+    if (Math.hypot(dx, dy) < 26) return;
+
+    swipeActive = false;
+    if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0) cmdLeft();
+        else cmdRight();
+    } else {
+        if (dy < 0) cmdJump();
+        else cmdSlide();
+    }
+});
+
+container.addEventListener('pointerup', () => { swipeActive = false; });
+container.addEventListener('pointercancel', () => { swipeActive = false; });
+
+// ==========================================
+// 9. PHYSICS, LASER CYCLES & COLLISIONS
+// ==========================================
+function getFloorHeightAt(zPos, stepTrigger = false) {
+    for (let i = 0; i < floorSegments.length; i++) {
+        const seg = floorSegments[i];
+        if (zPos <= seg.zStart + 0.35 && zPos >= seg.zEnd - 0.35) {
+            if (seg.isCrumble) {
+                if (stepTrigger && !seg.triggered && player.isGrounded) {
+                    seg.triggered = true;
+                    sfx.crumble();
+                    spawnBurst(new THREE.Vector3(player.x, 0.05, zPos), 0xf97316, 10);
+                }
+                if (seg.offsetY < -1.1) return null;
+                return seg.offsetY;
+            }
+            return 0;
+        }
+    }
+    return null;
+}
+
+function handleFail(msg) {
+    if (player.isCrashed) return;
+    player.isCrashed = true;
+    player.deaths++;
+    gameState = 'GAMEOVER';
+    sfx.crash();
+    spawnBurst(new THREE.Vector3(player.x, player.y + 1.0, player.z), 0xf43f5e, 24);
+    setTimeout(() => showResult(false, msg, 0), 380);
+}
+
+function handleVictory() {
+    if (gameState !== 'PLAYING') return;
+    gameState = 'WIN';
+    sfx.win();
+    spawnBurst(new THREE.Vector3(player.x, player.y + 1.5, player.z), 0x10b981, 30);
+
+    const totalC = levelData.crystals.length;
+    const crystalRatio = totalC > 0 ? player.crystals / totalC : 1;
+    let stars = 1;
+    if (crystalRatio >= 0.65) stars++;
+    if (player.deaths === 0) stars++;
+
+    const key = `${currentIslandId}_${currentLevelNum}`;
+    const prevStars = saveState.stars[key] || 0;
+    if (stars > prevStars) {
+        saveState.stars[key] = stars;
+    }
+
+    const prevBest = saveState.bestTime[key];
+    if (!prevBest || player.elapsedTime < prevBest) {
+        saveState.bestTime[key] = Number(player.elapsedTime.toFixed(1));
+    }
+    writeSave();
+
+    setTimeout(() => showResult(true, `${levelData.archetype} • ${levelData.totalLength} м`, stars), 340);
+}
+
+function stepSimulation(dt, nowSec) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+            worldGroup.remove(pt.mesh);
+            particles.splice(i, 1);
+            continue;
+        }
+        pt.vy -= 22 * dt;
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.4));
+    }
+
+    // Animate moving hazards & laser cycles even during countdown
+    for (let i = 0; i < obstacleObjs.length; i++) {
+        const obs = obstacleObjs[i];
+        if (obs.type === 'mover' || obs.type === 'sweeper') {
+            const off = Math.sin(nowSec * obs.moveSpeed + obs.phase) * obs.moveAmp;
+            obs.currentX = off;
+            obs.mesh.position.x = off;
+        } else if (obs.type === 'laserBeam' || obs.type === 'laserGrid') {
+            const phaseVal = ((nowSec / obs.cycleLen) + obs.phase) % 1;
+            const active = phaseVal < obs.activeRatio;
+            const charging = !active && phaseVal < obs.activeRatio + 0.22;
+            obs.isLaserActive = active;
+            obs.beamMesh.visible = active;
+            obs.chargeMesh.visible = charging;
+        }
+    }
+
+    if (gameState === 'COUNTDOWN') {
+        countdownTimer -= dt;
+        const desiredX = LANE_X[player.lane + 1];
+        player.x += (desiredX - player.x) * Math.min(1, dt * 16);
+
+        const banner = document.getElementById('countdown-banner');
+        const numEl = document.getElementById('countdown-number');
+        const subEl = document.getElementById('countdown-sub');
+
+        if (countdownTimer > 0) {
+            const ceilVal = Math.ceil(countdownTimer);
+            if (ceilVal !== lastCountdownInt) {
+                lastCountdownInt = ceilVal;
+                numEl.textContent = ceilVal;
+                numEl.classList.remove('countdown-pop');
+                void numEl.offsetWidth;
+                numEl.classList.add('countdown-pop');
+                subEl.textContent = `${levelData.archetype} • ${levelData.totalLength} м`;
+                sfx.countdownTick(false);
+            }
+        } else {
+            sfx.countdownTick(true);
+            numEl.textContent = 'ВПЕРЁД!';
+            numEl.classList.remove('countdown-pop');
+            void numEl.offsetWidth;
+            numEl.classList.add('countdown-pop');
+            gameState = 'PLAYING';
+            setTimeout(() => banner.classList.add('hidden'), 420);
+        }
+        return;
+    }
+
+    if (gameState !== 'PLAYING') return;
+
+    player.elapsedTime += dt;
+
+    // Crumble bridges
+    for (let i = 0; i < floorSegments.length; i++) {
+        const seg = floorSegments[i];
+        if (seg.isCrumble && seg.triggered) {
+            seg.fallVy += 19 * dt;
+            seg.offsetY -= seg.fallVy * dt;
+            seg.group.position.y = seg.offsetY;
+            seg.group.rotation.z = Math.sin(nowSec * 30) * 0.03;
+        }
+    }
+
+    if (player.boostTimer > 0) player.boostTimer -= dt;
+    const currentSpeed = levelData.speed * (player.boostTimer > 0 ? 1.28 : 1.0);
+    player.z -= currentSpeed * dt;
+
+    const desiredX = LANE_X[player.lane + 1];
+    const oldX = player.x;
+    player.x += (desiredX - player.x) * Math.min(1, dt * 16);
+    player.vx = (player.x - oldX) / Math.max(0.001, dt);
+
+    const floorY = getFloorHeightAt(player.z, true);
+    const overFloor = floorY !== null;
+
+    if (player.isGrounded && overFloor) {
+        player.coyoteTimer = 0.13;
+    } else {
+        player.coyoteTimer -= dt;
+    }
+
+    if (player.jumpBufferTimer > 0) {
+        player.jumpBufferTimer -= dt;
+        if (player.coyoteTimer > 0) {
+            player.isGrounded = false;
+            player.coyoteTimer = 0;
+            player.jumpBufferTimer = 0;
+            player.isSliding = false;
+            player.isSpringJump = false;
+            player.vy = 15.3;
+            player.jumpStartTime = nowSec;
+            sfx.jump();
+            spawnBurst(new THREE.Vector3(player.x, player.y + 0.1, player.z), 0x38bdf8, 6);
+        }
+    }
+
+    if (player.slideBufferTimer > 0) {
+        player.slideBufferTimer -= dt;
+        if (player.isGrounded) {
+            player.slideBufferTimer = 0;
+            player.isSliding = true;
+            player.slideTimer = 0.66;
+            sfx.slide();
+        }
+    }
+
+    if (player.isSliding) {
+        player.slideTimer -= dt;
+        if (player.slideTimer <= 0) player.isSliding = false;
+    }
+
+    if (!player.isGrounded || !overFloor) {
+        player.isGrounded = false;
+        player.vy -= 38 * dt;
+        player.y += player.vy * dt;
+
+        if (overFloor && player.y <= floorY && player.vy <= 0) {
+            player.y = floorY;
+            player.vy = 0;
+            player.isGrounded = true;
+            player.isSpringJump = false;
+            sfx.step();
+        }
+    } else {
+        player.y = floorY;
+        player.stepTimer += dt * (currentSpeed / 12);
+        if (player.stepTimer >= 0.48 && !player.isSliding) {
+            player.stepTimer = 0;
+            sfx.step();
+        }
+    }
+
+    if (player.y < -3.6) {
+        handleFail('Вы упали с острова в пропасть!');
+        return;
+    }
+
+    // Checkpoints
+    for (let i = 0; i < checkpointObjs.length; i++) {
+        const cp = checkpointObjs[i];
+        if (!cp.ref.triggered && player.z <= cp.ref.z) {
+            cp.ref.triggered = true;
+            cp.mat.color.setHex(0x10b981);
+            player.respawnZ = cp.ref.z;
+            player.checkpointsHit++;
+            sfx.checkpoint();
+            showToast(`Чекпоинт ${player.checkpointsHit} активирован!`);
+            spawnBurst(new THREE.Vector3(player.x, 1.5, cp.ref.z), 0x10b981, 14);
+        }
+    }
+
+    // Fair player AABB
+    const halfW = 0.33;
+    const halfD = 0.31;
+    const pMinY = player.y;
+    const pMaxY = player.y + (player.isSliding ? 0.84 : 1.88);
+
+    for (let i = 0; i < obstacleObjs.length; i++) {
+        const obs = obstacleObjs[i];
+        if (Math.abs(obs.z - player.z) > 2.4) continue;
+
+        if (obs.type === 'spring') {
+            if (Math.abs(obs.currentX - player.x) < 0.92 && Math.abs(obs.z - player.z) < 0.95 && player.y < 0.65) {
+                player.isGrounded = false;
+                player.coyoteTimer = 0;
+                player.isSliding = false;
+                player.isSpringJump = true;
+                player.vy = 23.4;
+                player.jumpStartTime = nowSec;
+                sfx.spring();
+                spawnBurst(new THREE.Vector3(player.x, 0.35, player.z), 0x10b981, 12);
+            }
+            continue;
+        }
+
+        if (obs.type === 'boost') {
+            if (Math.abs(obs.currentX - player.x) < 0.95 && Math.abs(obs.z - player.z) < 1.35 && player.y < 0.4) {
+                if (player.boostTimer <= 0.2) sfx.boost();
+                player.boostTimer = 1.1;
+            }
+            continue;
+        }
+
+        if ((obs.type === 'laserBeam' || obs.type === 'laserGrid') && !obs.isLaserActive) {
+            continue;
+        }
+
+        let oMinX, oMaxX, oMinY, oMaxY, oMinZ, oMaxZ;
+        if (obs.type === 'hurdle') {
+            oMinX = obs.currentX - 0.9;  oMaxX = obs.currentX + 0.9;
+            oMinY = 0;                   oMaxY = 0.96;
+            oMinZ = obs.z - 0.3;         oMaxZ = obs.z + 0.3;
+        } else if (obs.type === 'beam') {
+            oMinX = obs.currentX - 1.0;  oMaxX = obs.currentX + 1.0;
+            oMinY = 1.18;                oMaxY = 2.75;
+            oMinZ = obs.z - 0.38;        oMaxZ = obs.z + 0.38;
+        } else if (obs.type === 'pillar') {
+            oMinX = obs.currentX - 0.92; oMaxX = obs.currentX + 0.92;
+            oMinY = 0;                   oMaxY = 2.8;
+            oMinZ = obs.z - 0.6;         oMaxZ = obs.z + 0.6;
+        } else if (obs.type === 'tallWall') {
+            oMinX = obs.currentX - 0.96; oMaxX = obs.currentX + 0.96;
+            oMinY = 0;                   oMaxY = 4.3;
+            oMinZ = obs.z - 0.65;        oMaxZ = obs.z + 0.65;
+        } else if (obs.type === 'mover') {
+            oMinX = obs.currentX - 0.95; oMaxX = obs.currentX + 0.95;
+            oMinY = 0;                   oMaxY = 2.15;
+            oMinZ = obs.z - 0.52;        oMaxZ = obs.z + 0.52;
+        } else if (obs.type === 'sweeper') {
+            oMinX = obs.currentX - 0.88; oMaxX = obs.currentX + 0.88;
+            oMinY = 0.12;                oMaxY = 1.16;
+            oMinZ = obs.z - 0.34;        oMaxZ = obs.z + 0.34;
+        } else if (obs.type === 'laserBeam') {
+            oMinX = obs.currentX - 0.24; oMaxX = obs.currentX + 0.24;
+            oMinY = 0;                   oMaxY = 3.4;
+            oMinZ = obs.z - 0.24;        oMaxZ = obs.z + 0.24;
+        } else if (obs.type === 'laserGrid') {
+            oMinX = -4.5;                oMaxX = 4.5;
+            oMinY = 0.52;                oMaxY = 0.84;
+            oMinZ = obs.z - 0.22;        oMaxZ = obs.z + 0.22;
+        }
+
+        const hitX = (player.x + halfW > oMinX) && (player.x - halfW < oMaxX);
+        const hitY = (pMaxY > oMinY) && (pMinY < oMaxY);
+        const hitZ = (player.z + halfD > oMinZ) && (player.z - halfD < oMaxZ);
+
+        if (hitX && hitY && hitZ) {
+            const hint = obs.type === 'laserBeam' || obs.type === 'laserGrid'
+                ? 'Следите за жёлтым зарядом лазера или перепрыгивайте сетку!'
+                : obs.type === 'beam'
+                ? 'Сделайте подкат (S / ▼) под верхней балкой!'
+                : obs.type === 'tallWall'
+                ? 'Используйте зелёный трамплин или смените полосу!'
+                : 'Уклоняйтесь от препятствий и вовремя прыгайте!';
+            handleFail(hint);
+            return;
+        }
+    }
+
+    // Crystal collection
+    for (let i = 0; i < crystalObjs.length; i++) {
+        const item = crystalObjs[i];
+        if (item.ref.collected) continue;
+        item.mesh.rotation.y += dt * 3.2;
+
+        const dx = item.mesh.position.x - player.x;
+        const dy = item.mesh.position.y - (player.y + 0.9);
+        const dz = item.mesh.position.z - player.z;
+        if (dx * dx + dy * dy + dz * dz < 1.55) {
+            item.ref.collected = true;
+            item.mesh.visible = false;
+            player.crystals++;
+            sfx.crystal();
+            spawnBurst(item.mesh.position, 0x22d3ee, 8);
+        }
+    }
+
+    if (player.z <= -levelData.totalLength) {
+        handleVictory();
+        return;
+    }
+
+    updateHUD();
+}
+
+// ==========================================
+// 10. RENDER & CAMERA LOOP
+// ==========================================
+let prevFrameTime = performance.now();
+
+function renderLoop() {
+    requestAnimationFrame(renderLoop);
+
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - prevFrameTime) / 1000);
+    prevFrameTime = now;
+    const nowSec = now / 1000;
+
+    if (gameState === 'MENU') {
+        const swayX = Math.sin(nowSec * 0.45) * 3.8;
+        stickman.root.position.set(0, 0, 0);
+        stickman.animate(nowSec, { isGrounded: true, isSliding: false, isCrashed: false, vx: 0 });
+        stickman.targetGroup.visible = true;
+        stickman.targetGroup.position.set(0, 0.02, 0);
+        stickman.targetBeam.visible = false;
+
+        camera.position.set(swayX, 4.5, 9.2);
+        camera.lookAt(0, 1.5, -12);
+        skyMesh.position.copy(camera.position);
+    } else {
+        stepSimulation(dt, nowSec);
+
+        stickman.root.position.set(player.x, player.y, player.z);
+        if (gameState === 'COUNTDOWN') {
+            stickman.animate(nowSec, { isGrounded: true, isSliding: false, isCrashed: false, vx: 0 });
+            stickman.rig.rotation.x = -0.35;
+        } else {
+            stickman.animate(nowSec, player);
+        }
+
+        const floorY = getFloorHeightAt(player.z, false);
+        stickman.targetGroup.visible = floorY !== null && player.y >= floorY - 0.2;
+        if (stickman.targetGroup.visible) {
+            const groundY = floorY || 0;
+            const heightAbove = Math.max(0, player.y - groundY);
+            stickman.targetGroup.position.set(player.x, groundY + 0.02, player.z);
+            const scale = Math.max(0.45, 1 - heightAbove * 0.12);
+            stickman.targetRing.scale.setScalar(scale);
+
+            if (heightAbove > 0.15) {
+                stickman.targetBeam.visible = true;
+                stickman.targetBeam.scale.set(1, heightAbove, 1);
+                stickman.targetBeam.position.y = heightAbove / 2;
+            } else {
+                stickman.targetBeam.visible = false;
+            }
+        }
+
+        const camTargetX = player.x * 0.55;
+        const camTargetY = 4.6 + Math.max(0, player.y) * 0.45;
+        const camTargetZ = player.z + 9.2;
+
+        camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 11);
+        camera.position.y += (camTargetY - camera.position.y) * Math.min(1, dt * 9);
+        camera.position.z = camTargetZ;
+
+        camera.lookAt(player.x * 0.35, 1.45 + Math.max(0, player.y) * 0.25, player.z - 14);
+        camera.rotation.z = -player.vx * 0.007;
+
+        const baseFov = levelData ? 60 + (levelData.speed - 20) * 0.55 : 62;
+        const extraFov = (player.boostTimer > 0 ? 7 : 0) + (player.isSliding ? 3 : 0);
+        camera.fov += (baseFov + extraFov - camera.fov) * dt * 6;
+        camera.updateProjectionMatrix();
+
+        sunLight.position.set(player.x + 16, 36, player.z + 14);
+        sunLight.target.position.set(player.x, 0, player.z - 14);
+        skyMesh.position.set(player.x, 0, player.z);
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ==========================================
+// 11. UI & MENU NAVIGATION
+// ==========================================
+const screenMenu = document.getElementById('screen-menu');
+const screenHud = document.getElementById('screen-hud');
+const screenPause = document.getElementById('screen-pause');
+const screenResult = document.getElementById('screen-result');
+
+function showToast(text) {
+    const el = document.getElementById('toast');
+    document.getElementById('toast-msg').textContent = text;
+    el.classList.remove('opacity-0');
+    clearTimeout(window._tTimer);
+    window._tTimer = setTimeout(() => el.classList.add('opacity-0'), 2400);
+}
+
+function applyHandLayout() {
+    const laneGrp = document.getElementById('touch-group-lane');
+    const actGrp = document.getElementById('touch-group-action');
+    const lbl = document.getElementById('label-hand-mode');
+
+    if (saveState.leftHanded) {
+        laneGrp.className = 'flex gap-2.5 sm:gap-3.5 order-2';
+        actGrp.className = 'flex gap-2.5 sm:gap-3.5 order-1';
+        lbl.textContent = 'Левша';
+    } else {
+        laneGrp.className = 'flex gap-2.5 sm:gap-3.5 order-1';
+        actGrp.className = 'flex gap-2.5 sm:gap-3.5 order-2';
+        lbl.textContent = 'Правша';
+    }
+}
+
+function renderMenuUI() {
+    const totalStars = getTotalStars();
+    const maxStars = ISLANDS.length * LEVELS_PER_ISLAND * 3;
+    const completed = getCompletedCount();
+    const totalLevels = ISLANDS.length * LEVELS_PER_ISLAND;
+
+    document.getElementById('menu-stars-total').textContent = `★ ${totalStars} / ${maxStars}`;
+    document.getElementById('menu-levels-completed').textContent = `Пройдено: ${completed} / ${totalLevels}`;
+    document.getElementById('island-progress-pill').textContent = `Остров ${currentIslandId + 1} / ${ISLANDS.length}`;
+
+    // 10 Islands
+    const islandsContainer = document.getElementById('islands-list');
+    islandsContainer.innerHTML = '';
+
+    ISLANDS.forEach(isl => {
+        const unlocked = isIslandOpen(isl.id);
+        const active = isl.id === currentIslandId;
+
+        let islStars = 0;
+        let islDone = 0;
+        for (let l = 1; l <= LEVELS_PER_ISLAND; l++) {
+            const st = getLevelStars(isl.id, l);
+            islStars += st;
+            if (st > 0) islDone++;
+        }
+
+        const btn = document.createElement('button');
+        btn.className = `min-w-[165px] lg:min-w-0 shrink-0 lg:shrink text-left p-2.5 rounded-2xl border transition ${
+            active
+                ? 'bg-sky-500/20 border-sky-400 shadow-[0_0_18px_rgba(56,189,248,0.24)]'
+                : 'bg-white/5 border-white/10 hover:border-white/30'
+        } ${!unlocked ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer active:scale-98'}`;
+
+        btn.innerHTML = `
+            <div class="flex items-center justify-between text-[10px] font-bold mb-0.5">
+                <span class="${unlocked ? 'text-sky-300' : 'text-slate-400'}">ОСТРОВ ${isl.id + 1}</span>
+                <span class="text-amber-300">${unlocked ? `★ ${islStars}/120` : '🔒'}</span>
+            </div>
+            <div class="font-black text-xs text-white truncate">${isl.shortName}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5 truncate">
+                ${unlocked ? `Уровни: ${islDone} / 40` : `Пройдите 40 ур. Острова ${isl.id}`}
+            </div>
+        `;
+
+        btn.addEventListener('click', () => {
+            if (!unlocked) {
+                showToast(`Сначала пройдите 40-й уровень Острова ${isl.id}!`);
+                return;
+            }
+            currentIslandId = isl.id;
+            loadLevelScene(currentIslandId, 1, false);
+            renderMenuUI();
+        });
+
+        islandsContainer.appendChild(btn);
+    });
+
+    const activeIsl = ISLANDS[currentIslandId];
+    document.getElementById('island-title').textContent = activeIsl.name;
+    document.getElementById('island-subtitle').textContent = `— ${activeIsl.desc}`;
+
+    // 40 Levels
+    const levelsContainer = document.getElementById('levels-list');
+    levelsContainer.innerHTML = '';
+
+    for (let lvl = 1; lvl <= LEVELS_PER_ISLAND; lvl++) {
+        const open = isLevelOpen(currentIslandId, lvl);
+        const stars = getLevelStars(currentIslandId, lvl);
+        const diff = getDifficultyBadge(lvl);
+        const archName = getLevelArchetype(lvl);
+        const distMeters = computeLevelLength(currentIslandId, lvl);
+
+        const btn = document.createElement('button');
+        btn.disabled = !open;
+        btn.className = `relative text-left p-2 rounded-xl border transition flex flex-col justify-between ${
+            open
+                ? stars > 0
+                    ? 'bg-sky-500/15 border-sky-400/40 text-white hover:bg-sky-500/25 active:scale-95 cursor-pointer'
+                    : 'bg-white/10 border-white/25 text-white hover:bg-white/20 active:scale-95 cursor-pointer'
+                : 'bg-slate-900/65 border-white/5 text-slate-600 cursor-not-allowed'
+        }`;
+
+        const starIcons = open
+            ? [1, 2, 3].map(s => `<span class="${s <= stars ? 'text-amber-300' : 'text-slate-600'}">★</span>`).join('')
+            : '🔒';
+
+        btn.innerHTML = `
+            <div class="flex items-center justify-between w-full">
+                <span class="text-xs sm:text-sm font-black leading-none">${lvl}</span>
+                <span class="flex items-center gap-1 text-[9px] font-bold ${open ? 'text-slate-300' : 'text-slate-600'}">
+                    ${distMeters}м
+                    <i class="w-1.5 h-1.5 rounded-full ${open ? diff.dot : 'bg-slate-700'} inline-block"></i>
+                </span>
+            </div>
+            <div class="text-[9px] sm:text-[10px] font-semibold truncate mt-1 ${open ? 'text-sky-200' : 'text-slate-600'}">
+                ${open ? archName : `Уровень ${lvl - 1}`}
+            </div>
+            <div class="text-[10px] mt-1 tracking-tight leading-none">${starIcons}</div>
+        `;
+
+        if (open) {
+            btn.addEventListener('click', () => startLevel(currentIslandId, lvl, false));
+        }
+        levelsContainer.appendChild(btn);
+    }
+}
+
+function updateHUD() {
+    if (!levelData) return;
+    const dist = Math.min(levelData.totalLength, Math.max(0, Math.round(-player.z)));
+    const pct = Math.min(100, Math.round((dist / levelData.totalLength) * 100));
+    const tStr = `${player.elapsedTime.toFixed(1)}с`;
+
+    document.getElementById('hud-bar').style.width = `${pct}%`;
+    document.getElementById('hud-bar-mobile').style.width = `${pct}%`;
+    document.getElementById('hud-pct-text').textContent = `${dist} / ${levelData.totalLength} м (${pct}%) • ${tStr}${player.checkpointsHit > 0 ? ` • CP ${player.checkpointsHit}` : ''}`;
+    document.getElementById('hud-pct-mobile').textContent = `${dist} / ${levelData.totalLength} м (${pct}%)`;
+    document.getElementById('hud-time-mobile').textContent = tStr;
+    document.getElementById('hud-crystals').textContent = `${player.crystals}/${levelData.crystals.length}`;
+}
+
+function startLevel(islandId, lvl, fromCheckpoint = false) {
+    sfx.unlock();
+    currentIslandId = islandId;
+    currentLevelNum = lvl;
+
+    loadLevelScene(islandId, lvl, fromCheckpoint);
+
+    document.getElementById('hud-island').textContent = ISLANDS[islandId].shortName;
+    document.getElementById('hud-level').textContent = `Ур. ${lvl} • ${levelData.archetype}`;
+
+    screenMenu.classList.add('hidden');
+    screenPause.classList.add('hidden');
+    screenResult.classList.add('hidden');
+    screenHud.classList.remove('hidden');
+
+    countdownTimer = 2.2;
+    lastCountdownInt = 4;
+    const banner = document.getElementById('countdown-banner');
+    banner.classList.remove('hidden');
+    gameState = 'COUNTDOWN';
+}
+
+function pauseGame() {
+    if (gameState !== 'PLAYING' && gameState !== 'COUNTDOWN') return;
+    window._prevPlayState = gameState;
+    gameState = 'PAUSED';
+    document.getElementById('pause-info').textContent = `${ISLANDS[currentIslandId].shortName} • Уровень ${currentLevelNum} (${levelData.totalLength} м)`;
+    screenPause.classList.remove('hidden');
+}
+
+function resumeGame() {
+    if (gameState !== 'PAUSED') return;
+    screenPause.classList.add('hidden');
+    prevFrameTime = performance.now();
+    gameState = window._prevPlayState || 'PLAYING';
+}
+
+function returnToMenu() {
+    gameState = 'MENU';
+    document.getElementById('countdown-banner').classList.add('hidden');
+    screenHud.classList.add('hidden');
+    screenPause.classList.add('hidden');
+    screenResult.classList.add('hidden');
+    screenMenu.classList.remove('hidden');
+    loadLevelScene(currentIslandId, 1, false);
+    renderMenuUI();
+}
+
+function showResult(isWin, message, starsEarned) {
+    screenHud.classList.add('hidden');
+    document.getElementById('countdown-banner').classList.add('hidden');
+    screenResult.classList.remove('hidden');
+
+    const badge = document.getElementById('res-badge');
+    const title = document.getElementById('res-title');
+    const desc = document.getElementById('res-desc');
+    const starsEl = document.getElementById('res-stars');
+    const btnRetry = document.getElementById('btn-res-retry');
+    const btnNext = document.getElementById('btn-res-next');
+
+    const best = getBestTime(currentIslandId, currentLevelNum);
+    document.getElementById('res-crystals').textContent = `${player.crystals} / ${levelData.crystals.length}`;
+    document.getElementById('res-time').textContent = best ? `${player.elapsedTime.toFixed(1)}с (${best.toFixed(1)}с)` : `${player.elapsedTime.toFixed(1)}с`;
+    document.getElementById('res-dist').textContent = `${levelData.totalLength} м`;
+    desc.textContent = message;
+
+    if (isWin) {
+        badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider mb-2 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+        badge.textContent = `Остров ${currentIslandId + 1} • Уровень ${currentLevelNum}`;
+        title.textContent = currentLevelNum === LEVELS_PER_ISLAND ? 'ОСТРОВ ПОКОРЁН!' : 'ФИНИШ!';
+        title.className = 'text-3xl sm:text-4xl font-black mb-1.5 text-emerald-300';
+
+        starsEl.innerHTML = [1, 2, 3]
+            .map(s => `<span class="${s <= starsEarned ? 'text-amber-300 drop-shadow-[0_0_12px_rgba(252,211,77,0.75)]' : 'text-slate-600'}">★</span>`)
+            .join('');
+
+        btnRetry.textContent = 'Заново (R)';
+        btnNext.classList.remove('hidden');
+    } else {
+        badge.className = 'inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider mb-2 bg-rose-500/20 text-rose-300 border border-rose-400/30';
+        badge.textContent = 'Попробуй ещё раз';
+        title.textContent = 'НЕУДАЧА';
+        title.className = 'text-3xl sm:text-4xl font-black mb-1.5 text-rose-400';
+
+        starsEl.innerHTML = `<span class="text-slate-600">★</span><span class="text-slate-600">★</span><span class="text-slate-600">★</span>`;
+        btnRetry.textContent = player.respawnZ < 0 ? 'С чекпоинта' : 'Заново (R)';
+        btnNext.classList.add('hidden');
+    }
+}
+
+function nextLevel() {
+    if (currentLevelNum < LEVELS_PER_ISLAND) {
+        startLevel(currentIslandId, currentLevelNum + 1, false);
+    } else if (currentIslandId < ISLANDS.length - 1) {
+        startLevel(currentIslandId + 1, 1, false);
+        showToast(`Открыт Остров ${currentIslandId + 1}: ${ISLANDS[currentIslandId + 1].shortName}!`);
+    } else {
+        returnToMenu();
+        showToast('Легенда! Вы прошли все 10 островов и все 400 уровней!');
+    }
+}
+
+document.getElementById('btn-hand-flip').addEventListener('click', () => {
+    saveState.leftHanded = !saveState.leftHanded;
+    writeSave();
+    applyHandLayout();
+    showToast(saveState.leftHanded ? 'Раскладка кнопок: Левша' : 'Раскладка кнопок: Правша');
+});
+
+document.getElementById('btn-mute').addEventListener('click', () => {
+    sfx.muted = !sfx.muted;
+    document.getElementById('svg-sound-on').classList.toggle('hidden', sfx.muted);
+    document.getElementById('svg-sound-off').classList.toggle('hidden', !sfx.muted);
+    if (!sfx.muted) sfx.crystal();
+});
+
+document.getElementById('btn-reset-save').addEventListener('click', () => {
+    saveState = { stars: {}, bestTime: {}, leftHanded: saveState.leftHanded };
+    writeSave();
+    currentIslandId = 0;
+    renderMenuUI();
+    showToast('Прогресс и рекорды сброшены');
+});
+
+document.getElementById('btn-pause').addEventListener('click', pauseGame);
+document.getElementById('btn-restart-hud').addEventListener('click', () => startLevel(currentIslandId, currentLevelNum, false));
+document.getElementById('btn-resume').addEventListener('click', resumeGame);
+document.getElementById('btn-pause-restart').addEventListener('click', () => startLevel(currentIslandId, currentLevelNum, false));
+document.getElementById('btn-pause-menu').addEventListener('click', returnToMenu);
+
+document.getElementById('btn-res-menu').addEventListener('click', returnToMenu);
+document.getElementById('btn-res-retry').addEventListener('click', () => {
+    const useCp = gameState === 'GAMEOVER' && player.respawnZ < 0;
+    startLevel(currentIslandId, currentLevelNum, useCp);
+});
+document.getElementById('btn-res-next').addEventListener('click', nextLevel);
+
+// ==========================================
+// 12. START APPLICATION
+// ==========================================
+window.onload = function () {
+    loadSave();
+    applyHandLayout();
+    loadLevelScene(0, 1, false);
+    renderMenuUI();
+    renderLoop();
+};
+</script>
+</body>
+</html>
